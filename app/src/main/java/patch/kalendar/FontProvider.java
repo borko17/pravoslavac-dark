@@ -78,6 +78,21 @@ public final class FontProvider extends ContentProvider {
                 FontStore.deleteAll(c);
             } else if ("bad".equals(method)) {
                 FontStore.markBad(c, arg);
+            } else if ("backup_put".equals(method)) {
+                // Pravoslavac ostavlja JSON za izvoz; BackupActivity ga snima u izabranu datoteku
+                if (arg == null || arg.length() == 0 || arg.length() > 400000) {
+                    throw new IllegalArgumentException("Превише података за извоз");
+                }
+                writeFile(new File(c.getFilesDir(), BackupActivity.FILE_OUT), arg);
+            } else if ("backup_take".equals(method)) {
+                // Pravoslavac preuzima uvezenu datoteku (jednom: nakon preuzimanja se brise)
+                File f = new File(c.getFilesDir(), BackupActivity.FILE_IN);
+                if (f.isFile()) {
+                    out.putString("data", new String(readAll(f), "UTF-8"));
+                    f.delete();
+                }
+            } else if ("backup_clear".equals(method)) {
+                new File(c.getFilesDir(), BackupActivity.FILE_IN).delete();
             } else {
                 throw new IllegalArgumentException("Непозната метода: " + method);
             }
@@ -85,6 +100,15 @@ public final class FontProvider extends ContentProvider {
             out.putString("error", t.getMessage() != null ? t.getMessage() : t.toString());
         }
         return out;
+    }
+
+    private static void writeFile(File f, String text) throws IOException {
+        java.io.FileOutputStream o = new java.io.FileOutputStream(f);
+        try {
+            o.write(text.getBytes("UTF-8"));
+        } finally {
+            o.close();
+        }
     }
 
     private static byte[] readAll(File f) throws IOException {

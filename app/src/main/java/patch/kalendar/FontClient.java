@@ -80,6 +80,21 @@ final class FontClient {
         return call("refresh", null).getInt("count", 0);
     }
 
+    /** Izvoz podesavanja: ostavlja JSON modulu (BackupActivity ga snima u datoteku). */
+    void backupPut(String json) throws IOException {
+        call("backup_put", json);
+    }
+
+    /** Uvoz podesavanja: odbaci staru, nepreuzetu datoteku. */
+    void backupClear() throws IOException {
+        call("backup_clear", null);
+    }
+
+    /** Uvoz podesavanja: JSON datoteke koju je korisnik izabrao, ili null ako jos nema. */
+    String backupTake() throws IOException {
+        return call("backup_take", null).getString("data");
+    }
+
     /** Preuzima font (modul) i kopira ga u Pravoslavac. */
     void download(String family) throws IOException {
         long ver = call("download", family).getLong("ver", 0L);

@@ -8,20 +8,17 @@ def ksFile = System.getenv('KEYSTORE_FILE')
 
 android {
     namespace 'patch.kalendar'
-    compileSdk {
-        version = release(37)
-    }
-
+    compileSdk 35
 
     defaultConfig {
         // Ime paketa kako ga vidi telefon (LSPosed, instalacija). Java paket i 'namespace' ispod ostaju isti.
         applicationId 'io.github.borko17.pravoslavac.dark'
         minSdk 21
         //noinspection TargetSdkVersion
-        targetSdk 37
+        targetSdk 35
         // versionCode: cijeli broj, povecaj za 1 pri SVAKOM novom izdanju. versionName: tekst koji se prikazuje (i ulazi u ime APK-a).
-        versionCode 5
-        versionName '1.3.0'
+        versionCode 6
+        versionName '1.4.0'
     }
 
     signingConfigs {

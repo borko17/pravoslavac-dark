@@ -18,6 +18,7 @@ i prikazu teksta.
 - **Fontovi**: poseban tab; za svaki tekst ćirilični Google font i veličina. Fontovi nisu u aplikaciji, preuzimaju se
   po izboru (vidi odeljak *Fontovi*).
 - **Prenos tema** preko klipborda (kopiraj sve / učitaj kopirane).
+- **Rezervna kopija u datoteku**: izvoz i uvoz svih podešavanja (opcije, teme, izbor fontova) u jednu `.json` datoteku.
 - **Preskakanje uvodnog ekrana** (splash).
 - **Otvaranje kalendara pri pokretanju** (tekući mesec) umesto žitija za tekući dan.
 - **Tekst poravnat levo** umesto obostranog (justified) – u WebView sadržaju i u nativnim `TextView` poljima.
@@ -55,7 +56,7 @@ koriste podešavanje linkova. Veličina „Текст житија, књига �
 
 - Android 5.0+ (`minSdk 21`)
 - Instaliran **Pravoslavac** (`com.pravoslavac`) i/ili **Житије светих** (`com.zitijesvetih`, testirano na 1.3.8)
-- **LSPosed** (ili drugi okvir kompatibilan sa Xposed API-jem 102)
+- **LSPosed** (ili drugi okvir kompatibilan sa Xposed API-jem 93)
 
 ## Instalacija
 
@@ -84,6 +85,15 @@ Sve tri opcije su podrazumevano uključene.
 Promena opcije „Tekst poravnat levo“ primenjuje se kad zatvorite podešavanja.
 
 Nema više prekidača za isključivanje tema: originalne boje aplikacije su ugrađena tema **Православац** (vidi niže).
+
+#### Rezervna kopija
+
+Pri dnu taba **Opcije**: **Izvezi u datoteku** (sistemski izbor mjesta i imena, `pravoslavac-dark-podesavanja-<datum>.json`) i **Uvezi iz datoteke**.
+Datoteka sadrži opcije, sve teme, izabranu temu i izbor fontova po tekstovima. Sami fontovi se ne čuvaju: fontovi iz
+datoteke koji nisu preuzeti na tom telefonu vraćaju se na originalni, a obavještenje nabraja koje treba ponovo preuzeti
+(tab Fontovi). Uvoz **zamjenjuje** trenutna podešavanja (prije toga traži potvrdu). Datoteka iz Pravoslavca može se
+uvesti i u Житије светих i obrnuto. Birač datoteka otvara modul (`BackupActivity`), jer Pravoslavac nema vlastitu
+dozvolu ni obradu rezultata; zato modul mora ostati instaliran i vidljiv Pravoslavcu (System Framework u LSPosed-u).
 
 ### Tab Teme
 

@@ -469,6 +469,7 @@ final class SettingsUi {
                     Prefs.KEY_OPEN_CALENDAR, true));
             root.addView(makeSwitch("Текст поравнат лево", "Уместо обостраног поравнања.",
                     Prefs.KEY_LEFT, true));
+            addBackupSection(root);
         } else if (tab == 1) {
             addThemeSection(root);
         } else {
@@ -669,6 +670,225 @@ final class SettingsUi {
             Dark.refreshToolbar(act.getWindow().getDecorView());
         } catch (Throwable t) {
             XposedBridge.log(t);
+        }
+    }
+
+    // ------------------------------------------------------------------ rezervna kopija
+
+    private void postToast(final String s) {
+        act.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (!closed) toast(s);
+            }
+        });
+    }
+
+    /** Tab „Опције“: izvoz i uvoz svih podesavanja u datoteku. */
+    private void addBackupSection(LinearLayout root) {
+        TextView h = label("Резервна копија", 18f, text());
+        h.setPadding(0, dp(24), 0, dp(4));
+        root.addView(h);
+        root.addView(label("Опције, теме и избор фонтова у једној датотеци. Сами фонтови се не чувају: након увоза "
+                + "преузмите их у табу Фонтови.", 14f, dim()));
+
+        FontPanel.Pal pal = fontPal();
+        TextView ex = FontPanel.pill(act, pal, "Извези у датотеку", FontPanel.TONAL, -1, false);
+        ex.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exportSettings();
+            }
+        });
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp1.topMargin = dp(10);
+        root.addView(ex, lp1);
+
+        TextView im = FontPanel.pill(act, pal, "Увези из датотеке", FontPanel.TONAL, -1, false);
+        im.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                importSettings();
+            }
+        });
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp2.topMargin = dp(8);
+        root.addView(im, lp2);
+    }
+
+    private org.json.JSONObject buildBackup() throws org.json.JSONException {
+        org.json.JSONObject o = new org.json.JSONObject();
+        o.put("format", "pravoslavac-dark-backup");
+        o.put("version", 1);
+        o.put("app", act.getPackageName());
+        o.put("created", System.currentTimeMillis());
+        org.json.JSONObject p = new org.json.JSONObject();
+        p.put(Prefs.KEY_SKIP_SPLASH, sp.getBoolean(Prefs.KEY_SKIP_SPLASH, true));
+        p.put(Prefs.KEY_OPEN_CALENDAR, sp.getBoolean(Prefs.KEY_OPEN_CALENDAR, true));
+        p.put(Prefs.KEY_LEFT, sp.getBoolean(Prefs.KEY_LEFT, true));
+        p.put(Themes.KEY_THEMES, Themes.toJson(themes));
+        p.put(Themes.KEY_SEL, selId);
+        p.put(Prefs.KEY_FONTS, fonts().toString());
+        o.put("prefs", p);
+        return o;
+    }
+
+    /** Pokrece aktivnost modula koja otvara birac datoteka (izvoz ili uvoz). */
+    private boolean launchBackup(String mode) {
+        try {
+            Intent i = new Intent();
+            i.setClassName(FontCatalog.MODULE_APP_ID, "patch.kalendar.BackupActivity");
+            i.putExtra("mode", mode);
+            act.startActivity(i);
+            return true;
+        } catch (Throwable t) {
+            toast("Модул није видљив Православцу. У LSPosed-у укључите модул и за System Framework, па рестартујте телефон.");
+            return false;
+        }
+    }
+
+    private void exportSettings() {
+        final String json;
+        try {
+            json = buildBackup().toString();
+        } catch (Throwable t) {
+            toast("Извоз није успио.");
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    new FontClient(act).backupPut(json);
+                    act.runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!closed) launchBackup("export");
+                        }
+                    });
+                } catch (Throwable t) {
+                    postToast("Извоз није успио: " + (t.getMessage() != null ? t.getMessage() : t.toString()));
+                }
+            }
+        }).start();
+    }
+
+    /** Pokrece birac datoteka u modulu, pa saceka (do 3 min) da modul ostavi izabranu datoteku. */
+    private void importSettings() {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    FontClient fc = new FontClient(act);
+                    fc.backupClear();
+                    act.runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!closed) launchBackup("import");
+                        }
+                    });
+                    long end = System.currentTimeMillis() + 180000L;
+                    while (!closed && System.currentTimeMillis() < end) {
+                        Thread.sleep(700);
+                        final String data = fc.backupTake();
+                        if (data != null) {
+                            act.runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (!closed) confirmImport(data);
+                                }
+                            });
+                            return;
+                        }
+                    }
+                } catch (Throwable t) {
+                    postToast("Увоз није успио: " + (t.getMessage() != null ? t.getMessage() : t.toString()));
+                }
+            }
+        }).start();
+    }
+
+    private void confirmImport(String data) {
+        final org.json.JSONObject o;
+        try {
+            o = new org.json.JSONObject(data);
+            if (!"pravoslavac-dark-backup".equals(o.optString("format")) || o.optJSONObject("prefs") == null) {
+                toast("Ово није датотека подешавања.");
+                return;
+            }
+        } catch (Throwable t) {
+            toast("Датотека је неисправна.");
+            return;
+        }
+        int n = 0;
+        try {
+            n = Themes.parse(o.getJSONObject("prefs").optString(Themes.KEY_THEMES, "")).size();
+        } catch (Throwable ignored) {
+            // само приказ
+        }
+        showStyled(builder()
+                .setTitle("Увоз подешавања")
+                .setMessage("Заменити тренутне опције, теме и избор фонтова подешавањима из датотеке?"
+                        + (n > 0 ? "\n\nТема у датотеци: " + n + "." : ""))
+                .setPositiveButton("Замени", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        applyImport(o);
+                    }
+                })
+                .setNegativeButton("Одустани", null));
+    }
+
+    private void applyImport(org.json.JSONObject o) {
+        try {
+            org.json.JSONObject p = o.getJSONObject("prefs");
+            SharedPreferences.Editor ed = sp.edit();
+            ed.putBoolean(Prefs.KEY_SKIP_SPLASH, p.optBoolean(Prefs.KEY_SKIP_SPLASH, true));
+            ed.putBoolean(Prefs.KEY_OPEN_CALENDAR, p.optBoolean(Prefs.KEY_OPEN_CALENDAR, true));
+            ed.putBoolean(Prefs.KEY_LEFT, p.optBoolean(Prefs.KEY_LEFT, true));
+            String fj = p.optString(Prefs.KEY_FONTS, "");
+            if (fj.length() > 0) {
+                new org.json.JSONObject(fj);   // provjera da je ispravan JSON
+                ed.putString(Prefs.KEY_FONTS, fj);
+            }
+            ed.commit();
+            fontsJson = null;
+            Prefs.refresh();
+            Fonts.reset();
+
+            // fontovi iz datoteke koji nisu preuzeti na ovom telefonu: vrate se na originalni, a korisnik dobije spisak
+            java.util.List<String> missing = new java.util.ArrayList<String>();
+            org.json.JSONObject f = fonts().optJSONObject("f");
+            if (f != null) {
+                java.util.List<String> have = Fonts.available();
+                java.util.Iterator<String> it = f.keys();
+                while (it.hasNext()) {
+                    String fam = f.optString(it.next(), "");
+                    if (fam.length() > 0 && !have.contains(fam) && !missing.contains(fam)) missing.add(fam);
+                }
+            }
+            pruneMissingFonts();
+
+            String tj = p.optString(Themes.KEY_THEMES, "");
+            if (tj.length() > 0) {
+                themes = Themes.parse(tj);
+                selId = Themes.find(themes, p.optString(Themes.KEY_SEL, "")).id;
+            }
+            saveThemes();
+            dirty = true;
+
+            StringBuilder msg = new StringBuilder("Подешавања су увезена.");
+            if (!missing.isEmpty()) {
+                msg.append(" Преузмите фонтове (таб Фонтови): ");
+                for (int i = 0; i < missing.size(); i++) msg.append(i > 0 ? ", " : "").append(missing.get(i));
+            }
+            Toast.makeText(act.getApplicationContext(), msg.toString(), Toast.LENGTH_LONG).show();
+            recreateKeepingSettings();
+        } catch (Throwable t) {
+            XposedBridge.log(t);
+            toast("Увоз није успио.");
         }
     }
 

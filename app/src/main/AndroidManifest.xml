@@ -4,6 +4,11 @@
     <!-- Samo za preuzimanje fontova (Google Fonts) preko modula (prozor u Pravoslavcu poziva FontProvider); Pravoslavac ovu dozvolu nema. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <queries>
+        <package android:name="com.pravoslavac" />
+        <package android:name="com.zitijesvetih" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
@@ -34,6 +39,13 @@
             android:authorities="io.github.borko17.pravoslavac.dark.fonts"
             android:exported="true" />
 
+        <!-- Izvoz/uvoz podesavanja u datoteku: pokrece je Pravoslavac (zato exported), samo otvara birac datoteka. -->
+        <activity
+            android:name=".BackupActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <meta-data
             android:name="xposedmodule"
             android:value="true" />
@@ -42,9 +54,12 @@
             android:value="LSPosed modul sa temama i dodatnim opcijama za aplikacije Православац и Житије светих." />
         <meta-data
             android:name="xposedminversion"
-            android:value="102" />
+            android:value="93" />
         <meta-data
             android:name="xposedscope"
+            android:resource="@array/xposedscope" />
+        <meta-data
+            android:name="xposed_scope"
             android:resource="@array/xposedscope" />
     </application>
 
