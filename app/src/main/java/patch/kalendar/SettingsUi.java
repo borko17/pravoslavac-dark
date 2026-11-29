@@ -69,6 +69,11 @@ final class SettingsUi {
     private ScrollView scroll;
 
     private List<Themes.Theme> themes;
+    private int autoMode;
+    private String selLightId;
+    private String selDarkId;
+    private int startHour;
+    private int endHour;
     /** Zadnja boja koju je izmijenio otvoreni dijalog (uzastopne izmjene iste boje su jedan korak vracanja). */
     private String lastUndoKey;
     /** Osvjezava stanje dugmeta za vracanje u otvorenom dijalogu (ili null). */
@@ -626,26 +631,47 @@ final class SettingsUi {
 
     // ------------------------------------------------------------------ teme
 
+    private String calcActiveThemeId() {
+        if (autoMode == Prefs.AUTO_SYSTEM) {
+            return Prefs.isSystemNight() ? selDarkId : selLightId;
+        } else if (autoMode == Prefs.AUTO_SCHEDULE) {
+            return Prefs.isScheduleDay(startHour, endHour) ? selLightId : selDarkId;
+        }
+        return selId;
+    }
+
     private void loadThemes() {
         String json = sp.getString(Themes.KEY_THEMES, null);
         themes = Themes.parse(json);
-        selId = Themes.find(themes, sp.getString(Themes.KEY_SEL, null)).id;
+        autoMode = sp.getInt(Prefs.KEY_AUTO_MODE, Prefs.AUTO_OFF);
+        selLightId = Themes.find(themes, sp.getString(Prefs.KEY_SEL_LIGHT, Themes.ORIG_ID)).id;
+        selDarkId = Themes.find(themes, sp.getString(Prefs.KEY_SEL_DARK, "orig")).id;
+        startHour = sp.getInt(Prefs.KEY_START_HOUR, 7);
+        endHour = sp.getInt(Prefs.KEY_END_HOUR, 19);
+
+        selId = Themes.find(themes, sp.getString(Themes.KEY_SEL, Themes.ORIG_ID)).id;
         boolean legacyOff = !sp.getBoolean(Prefs.KEY_DARK, true);   // stari prekidac "Теме и фонтови" je bio iskljucen
         if (legacyOff) selId = Themes.ORIG_ID;                       // to je sada tema "Православац"
-        appliedOrig = Themes.isOrig(selId);
+        appliedOrig = Themes.isOrig(Themes.find(themes, calcActiveThemeId()).id);
         if (json == null || legacyOff) saveThemes(); // prvo otvaranje: upisi ugradjene teme
     }
 
     /** Upisuje teme i odmah primjenjuje boje (Dark + resursi); ekran se osvjezava pri zatvaranju. */
     private boolean saveThemes() {
+        String activeId = Themes.find(themes, calcActiveThemeId()).id;
         sp.edit()
                 .putString(Themes.KEY_THEMES, Themes.toJson(themes))
                 .putString(Themes.KEY_SEL, selId)
+                .putInt(Prefs.KEY_AUTO_MODE, autoMode)
+                .putString(Prefs.KEY_SEL_LIGHT, selLightId)
+                .putString(Prefs.KEY_SEL_DARK, selDarkId)
+                .putInt(Prefs.KEY_START_HOUR, startHour)
+                .putInt(Prefs.KEY_END_HOUR, endHour)
                 .putBoolean(Prefs.KEY_DARK, true)   // stari prekidac vise ne postoji: tema se bira u listi
                 .commit();
         Prefs.refresh();
         Dark.reload();
-        boolean nowOrig = Themes.isOrig(selId);
+        boolean nowOrig = Themes.isOrig(activeId);
         boolean changed = nowOrig != appliedOrig;
         appliedOrig = nowOrig;
         if (nowOrig) {
@@ -728,6 +754,11 @@ final class SettingsUi {
         p.put(Prefs.KEY_SKIP_SPLASH, sp.getBoolean(Prefs.KEY_SKIP_SPLASH, true));
         p.put(Prefs.KEY_OPEN_CALENDAR, sp.getBoolean(Prefs.KEY_OPEN_CALENDAR, true));
         p.put(Prefs.KEY_LEFT, sp.getBoolean(Prefs.KEY_LEFT, true));
+        p.put(Prefs.KEY_AUTO_MODE, autoMode);
+        p.put(Prefs.KEY_SEL_LIGHT, selLightId);
+        p.put(Prefs.KEY_SEL_DARK, selDarkId);
+        p.put(Prefs.KEY_START_HOUR, startHour);
+        p.put(Prefs.KEY_END_HOUR, endHour);
         p.put(Themes.KEY_THEMES, Themes.toJson(themes));
         p.put(Themes.KEY_SEL, selId);
         p.put(Prefs.KEY_FONTS, fonts().toString());
@@ -876,6 +907,11 @@ final class SettingsUi {
                 themes = Themes.parse(tj);
                 selId = Themes.find(themes, p.optString(Themes.KEY_SEL, "")).id;
             }
+            autoMode = p.optInt(Prefs.KEY_AUTO_MODE, Prefs.AUTO_OFF);
+            selLightId = Themes.find(themes, p.optString(Prefs.KEY_SEL_LIGHT, Themes.ORIG_ID)).id;
+            selDarkId = Themes.find(themes, p.optString(Prefs.KEY_SEL_DARK, "orig")).id;
+            startHour = p.optInt(Prefs.KEY_START_HOUR, 7);
+            endHour = p.optInt(Prefs.KEY_END_HOUR, 19);
             saveThemes();
             dirty = true;
 
@@ -1162,9 +1198,95 @@ final class SettingsUi {
     }
 
     private void addThemeSection(LinearLayout root) {
-        TextView h = label("Одабери тему:", 14f, dim());
-        h.setPadding(0, dp(8), 0, dp(4));
+        TextView hAuto = label("Аутоматска тема:", 14f, dim());
+        hAuto.setPadding(0, dp(8), 0, dp(4));
+        root.addView(hAuto);
+
+        String[] autoModes = { "Искључено (ручни избор)", "Према системској теми", "Према сатници (добу дана)" };
+        for (int i = 0; i < autoModes.length; i++) {
+            final int m = i;
+            RadioButton rb = new RadioButton(act);
+            rb.setText(autoModes[i]);
+            rb.setTextSize(15f);
+            rb.setTextColor(text());
+            rb.setButtonTintList(new android.content.res.ColorStateList(
+                    new int[][] { { android.R.attr.state_checked }, {} }, new int[] { text(), dim() }));
+            rb.setChecked(autoMode == m);
+            rb.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (autoMode == m) return;
+                    autoMode = m;
+                    boolean changed = saveThemes();
+                    if (changed) {
+                        if (!darkOff) {
+                            recreateKeepingSettings();
+                            return;
+                        }
+                        toast("Поново покрени апликацију.");
+                    }
+                    build();
+                }
+            });
+            root.addView(rb);
+        }
+
+        if (autoMode != Prefs.AUTO_OFF) {
+            LinearLayout box = new LinearLayout(act);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(dp(12), dp(8), dp(12), dp(8));
+            GradientDrawable boxBg = new GradientDrawable();
+            boxBg.setColor(Dark.mix(bg(), text(), 0.06f));
+            boxBg.setCornerRadius(dp(8));
+            boxBg.setStroke(dp(1), Dark.mix(bg(), text(), 0.2f));
+            box.setBackground(boxBg);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.setMargins(0, dp(6), 0, dp(10));
+
+            Themes.Theme lightTheme = Themes.find(themes, selLightId);
+            TextView lightTv = label("Светла тема: " + lightTheme.name + " ▾", 15f, text());
+            lightTv.setPadding(dp(4), dp(6), dp(4), dp(6));
+            lightTv.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    pickAutoTheme(true);
+                }
+            });
+            box.addView(lightTv);
+
+            Themes.Theme darkTheme = Themes.find(themes, selDarkId);
+            TextView darkTv = label("Тамна тема: " + darkTheme.name + " ▾", 15f, text());
+            darkTv.setPadding(dp(4), dp(6), dp(4), dp(6));
+            darkTv.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    pickAutoTheme(false);
+                }
+            });
+            box.addView(darkTv);
+
+            if (autoMode == Prefs.AUTO_SCHEDULE) {
+                String timeStr = String.format(java.util.Locale.ROOT, "%02d:00 – %02d:00", startHour, endHour);
+                TextView timeTv = label("Време светле теме: " + timeStr + " ▾", 15f, text());
+                timeTv.setPadding(dp(4), dp(6), dp(4), dp(6));
+                timeTv.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        pickScheduleHours();
+                    }
+                });
+                box.addView(timeTv);
+            }
+
+            root.addView(box, blp);
+        }
+
+        TextView h = label(autoMode == Prefs.AUTO_OFF ? "Одабери тему:" : "Све теме:", 14f, dim());
+        h.setPadding(0, dp(12), 0, dp(4));
         root.addView(h);
+
+        String activeId = calcActiveThemeId();
 
         for (final Themes.Theme t : themes) {
             LinearLayout row = new LinearLayout(act);
@@ -1178,11 +1300,12 @@ final class SettingsUi {
             // kruzic mora pratiti boje teme uzivo (inace ostaje u bojama teme prozora iz trenutka otvaranja)
             rb.setButtonTintList(new android.content.res.ColorStateList(
                     new int[][] { { android.R.attr.state_checked }, {} }, new int[] { text(), dim() }));
-            rb.setChecked(t.id.equals(selId));
+            rb.setChecked(t.id.equals(activeId));
             rb.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    if (t.id.equals(selId)) return;
+                    if (autoMode == Prefs.AUTO_OFF && t.id.equals(selId)) return;
+                    autoMode = Prefs.AUTO_OFF;
                     selId = t.id;
                     boolean changed = saveThemes();
                     if (changed) {
@@ -1250,7 +1373,7 @@ final class SettingsUi {
                 randomThemeMenu();
             }
         }));
-        boolean canRegen = isGeneratedTheme(Themes.find(themes, selId));
+        boolean canRegen = isGeneratedTheme(Themes.find(themes, activeId));
         icons.addView(iconButton(Icons.REGENERATE, "Поново генериши изабрану насумичну тему",
                 canRegen ? 1f : 0.35f, new Runnable() {
                     @Override
@@ -1271,6 +1394,102 @@ final class SettingsUi {
             }
         }));
         root.addView(icons);
+    }
+
+    private void pickAutoTheme(final boolean light) {
+        final String[] items = new String[themes.size()];
+        int selectedIndex = 0;
+        String curId = light ? selLightId : selDarkId;
+        for (int i = 0; i < themes.size(); i++) {
+            items[i] = themes.get(i).name;
+            if (themes.get(i).id.equals(curId)) selectedIndex = i;
+        }
+        showStyled(builder()
+                .setTitle(light ? "Изабери светлу тему" : "Изабери тамну тему")
+                .setSingleChoiceItems(items, selectedIndex, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        d.dismiss();
+                        String chosenId = themes.get(which).id;
+                        if (light) selLightId = chosenId;
+                        else selDarkId = chosenId;
+                        boolean changed = saveThemes();
+                        if (changed) {
+                            if (!darkOff) {
+                                recreateKeepingSettings();
+                                return;
+                            }
+                            toast("Поново покрени апликацију.");
+                        }
+                        build();
+                    }
+                })
+                .setNegativeButton("Одустани", null));
+    }
+
+    private void pickScheduleHours() {
+        String[] options = new String[] {
+                String.format(java.util.Locale.ROOT, "Почетак светле теме (%02d:00) ▾", startHour),
+                String.format(java.util.Locale.ROOT, "Почетак тамне теме (%02d:00) ▾", endHour)
+        };
+        showStyled(builder()
+                .setTitle("Време пребацивања теме")
+                .setItems(options, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        if (which == 0) {
+                            pickHour("Почетак светле теме", startHour, new HourCb() {
+                                @Override
+                                public void onHour(int h) {
+                                    startHour = h;
+                                    onHoursChanged();
+                                }
+                            });
+                        } else {
+                            pickHour("Почетак тамне теме", endHour, new HourCb() {
+                                @Override
+                                public void onHour(int h) {
+                                    endHour = h;
+                                    onHoursChanged();
+                                }
+                            });
+                        }
+                    }
+                })
+                .setNegativeButton("Затвори", null));
+    }
+
+    private interface HourCb {
+        void onHour(int h);
+    }
+
+    private void pickHour(String title, int current, final HourCb cb) {
+        final String[] hours = new String[24];
+        for (int i = 0; i < 24; i++) {
+            hours[i] = String.format(java.util.Locale.ROOT, "%02d:00", i);
+        }
+        showStyled(builder()
+                .setTitle(title)
+                .setSingleChoiceItems(hours, current, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        d.dismiss();
+                        cb.onHour(which);
+                    }
+                })
+                .setNegativeButton("Одустани", null));
+    }
+
+    private void onHoursChanged() {
+        boolean changed = saveThemes();
+        if (changed) {
+            if (!darkOff) {
+                recreateKeepingSettings();
+                return;
+            }
+            toast("Поново покрени апликацију.");
+        }
+        build();
     }
 
     /** Dugme sa ikonicom (boje iz teme, zadate izricito). Dugi pritisak pokazuje znacenje. */
@@ -1698,6 +1917,8 @@ final class SettingsUi {
                         themes.remove(t);
                         clearUndo(t);
                         if (selId.equals(t.id)) selId = Themes.find(themes, null).id;
+                        if (selLightId.equals(t.id)) selLightId = Themes.ORIG_ID;
+                        if (selDarkId.equals(t.id)) selDarkId = Themes.find(themes, null).id;
                         saveThemes();
                         build();
                     }

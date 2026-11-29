@@ -482,6 +482,8 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookInitPackageResou
 
     // ------------------------------------------------------------------ pojedinacni hook-ovi
 
+    private static String currentAppliedThemeId;
+
     private static void hookTheme(ClassLoader cl) {
         XC_MethodHook h = new XC_MethodHook() {
             @Override
@@ -491,11 +493,55 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookInitPackageResou
         };
         hook("android.app.Activity", cl, "onCreate", "android.os.Bundle", h);
         hook("androidx.fragment.app.FragmentActivity", cl, "onCreate", "android.os.Bundle", h);
+
+        XC_MethodHook resumeHook = new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                try {
+                    Activity a = (Activity) param.thisObject;
+                    if (!a.getClass().getName().startsWith(PKG + ".")) return;
+                    if (a.isFinishing() || a.isDestroyed()) return;
+                    Prefs.refresh();
+                    String active = Prefs.activeThemeId();
+                    if (currentAppliedThemeId != null && !currentAppliedThemeId.equals(active)) {
+                        currentAppliedThemeId = active;
+                        a.recreate();
+                    } else {
+                        currentAppliedThemeId = active;
+                    }
+                } catch (Throwable t) {
+                    XposedBridge.log(t);
+                }
+            }
+        };
+        hook("android.app.Activity", cl, "onResume", resumeHook);
+
+        XC_MethodHook configHook = new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                try {
+                    Activity a = (Activity) param.thisObject;
+                    if (!a.getClass().getName().startsWith(PKG + ".")) return;
+                    if (Prefs.autoMode() == Prefs.AUTO_SYSTEM) {
+                        Prefs.refresh();
+                        String active = Prefs.activeThemeId();
+                        if (currentAppliedThemeId != null && !currentAppliedThemeId.equals(active)) {
+                            currentAppliedThemeId = active;
+                            a.recreate();
+                        }
+                    }
+                } catch (Throwable t) {
+                    XposedBridge.log(t);
+                }
+            }
+        };
+        hook("android.app.Activity", cl, "onConfigurationChanged", "android.content.res.Configuration", configHook);
     }
 
     private static void applyTheme(Activity a) {
-        if (!Prefs.dark()) return;
         if (!a.getClass().getName().startsWith(PKG + ".")) return;
+        currentAppliedThemeId = Prefs.activeThemeId();
+        if (!Prefs.dark()) return;
         try {
             // svijetla tema: ostaje originalna (svijetla) osnovna tema aplikacije
             int id = Dark.light() ? 0 : a.getResources().getIdentifier("Theme.AppCompat", "style", PKG);

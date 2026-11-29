@@ -97,7 +97,15 @@ dozvolu ni obradu rezultata; zato modul mora ostati instaliran i vidljiv Pravosl
 
 ### Tab Teme
 
-Gore je lista tema. Prva je ugrađena tema **Православац**: originalne boje aplikacije (modul ih ne dira). Ona je samo za
+Gore su opcije za **Automatsku temu**:
+
+- **Isključeno (ručni izbor)** – tema se bira ručno sa liste ispod.
+- **Prema sistemskoj temi** – prebacuje se između izabrane svetle i tamne teme zavisno od sistemskog tamnog režima telefona.
+- **Prema satnici (dobu dana)** – prebacuje se između izabrane svetle i tamne teme prema satima (podesiv početak svetle i tamne teme, npr. 07:00 – 19:00).
+
+Kada je uključena automatska tema, možete izabrati koja se tema koristi kao svetla a koja kao tamna (npr. ugrađena tema **Православац** kao svetla, a **Тамна** ili vaša prilagođena tema kao tamna). Dodir na temu u listi ručnog izbora automatski prebacuje režim na ručni izbor.
+
+Prva u listi je ugrađena tema **Православац**: originalne boje aplikacije (modul ih ne dira). Ona je samo za
 izbor, nema dugme **⋮** (nema uređivanja, preimenovanja, kopiranja ni brisanja). Fontovi, levo poravnanje i ostale opcije
 rade i uz nju. Prelaz između nje i ostalih tema ponovo pravi ekran aplikacije. Ako je ranije bio isključen prekidač „Teme“,
 izabrana je „Православац“.

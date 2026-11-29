@@ -23,6 +23,96 @@ final class Prefs {
     /** JSON {"f": {kljuc teksta: naziv fonta}, "s": {kljuc teksta: velicina u %}} (fontovi ne zavise od teme). */
     static final String KEY_FONTS = "fonts";
 
+    static final String KEY_AUTO_MODE = "auto_theme_mode";
+    static final String KEY_SEL_LIGHT = "theme_sel_light";
+    static final String KEY_SEL_DARK = "theme_sel_dark";
+    static final String KEY_START_HOUR = "auto_start_hour";
+    static final String KEY_END_HOUR = "auto_end_hour";
+
+    static final int AUTO_OFF = 0;
+    static final int AUTO_SYSTEM = 1;
+    static final int AUTO_SCHEDULE = 2;
+
+    static int autoMode() {
+        try {
+            return sp().getInt(KEY_AUTO_MODE, AUTO_OFF);
+        } catch (Throwable t) {
+            return AUTO_OFF;
+        }
+    }
+
+    static String selLight() {
+        try {
+            String v = sp().getString(KEY_SEL_LIGHT, Themes.ORIG_ID);
+            return v != null ? v : Themes.ORIG_ID;
+        } catch (Throwable t) {
+            return Themes.ORIG_ID;
+        }
+    }
+
+    static String selDark() {
+        try {
+            String v = sp().getString(KEY_SEL_DARK, "orig");
+            return v != null ? v : "orig";
+        } catch (Throwable t) {
+            return "orig";
+        }
+    }
+
+    static int startHour() {
+        try {
+            return sp().getInt(KEY_START_HOUR, 7);
+        } catch (Throwable t) {
+            return 7;
+        }
+    }
+
+    static int endHour() {
+        try {
+            return sp().getInt(KEY_END_HOUR, 19);
+        } catch (Throwable t) {
+            return 19;
+        }
+    }
+
+    static boolean isSystemNight() {
+        try {
+            android.content.res.Configuration config = android.content.res.Resources.getSystem().getConfiguration();
+            return (config.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    static boolean isScheduleDay() {
+        return isScheduleDay(startHour(), endHour());
+    }
+
+    static boolean isScheduleDay(int start, int end) {
+        try {
+            int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+            if (start == end) return true;
+            if (start < end) {
+                return hour >= start && hour < end;
+            } else {
+                return hour >= start || hour < end;
+            }
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    static String activeThemeId() {
+        int mode = autoMode();
+        if (mode == AUTO_SYSTEM) {
+            return isSystemNight() ? selDark() : selLight();
+        } else if (mode == AUTO_SCHEDULE) {
+            return isScheduleDay() ? selLight() : selDark();
+        }
+        return sp().getString(Themes.KEY_SEL, null);
+    }
+
     private static String dataDir;
     private static XSharedPreferences xp;
     private static long lastCheck;
@@ -70,7 +160,7 @@ final class Prefs {
     private static Themes.Theme theme() {
         try {
             String json = sp().getString(Themes.KEY_THEMES, null);
-            String sel = sp().getString(Themes.KEY_SEL, null);
+            String sel = activeThemeId();
             if (lastTheme != null && eq(json, lastJson) && eq(sel, lastSel)) return lastTheme;
             lastTheme = Themes.find(Themes.parse(json), sel);
             lastJson = json;
@@ -151,7 +241,7 @@ final class Prefs {
     static boolean dark() {
         if (!get(KEY_DARK, true)) return false;
         try {
-            return !Themes.isOrig(sp().getString(Themes.KEY_SEL, null));
+            return !Themes.isOrig(activeThemeId());
         } catch (Throwable t) {
             return true;
         }
