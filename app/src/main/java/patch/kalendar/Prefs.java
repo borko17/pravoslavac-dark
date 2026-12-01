@@ -110,7 +110,9 @@ final class Prefs {
         } else if (mode == AUTO_SCHEDULE) {
             return isScheduleDay() ? selLight() : selDark();
         }
-        return sp().getString(Themes.KEY_SEL, null);
+        // bez sacuvanih postavki (prvo pokretanje) vazi isto sto i u Podesavanjima: "Православац" (originalne boje)
+        String v = sp().getString(Themes.KEY_SEL, Themes.ORIG_ID);
+        return v != null ? v : Themes.ORIG_ID;
     }
 
     private static String dataDir;
