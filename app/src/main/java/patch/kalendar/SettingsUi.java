@@ -1815,13 +1815,10 @@ final class SettingsUi {
         });
     }
 
-    private static final String KEY_LAST_BASE = "last_base_color";
-
     private void randomThemeMenu() {
         showIconMenu("Нова насумична тема",
-                new int[] { Icons.SUN, Icons.MOON, Icons.DROP, Icons.DROP_STAR },
-                new String[] { "Светла", "Тамна", "Од моје боје: позадина",
-                        "Од моје боје: позадина и боја празника" },
+                new int[] { Icons.SUN, Icons.MOON },
+                new String[] { "Светла", "Тамна" },
                 new Runnable[] {
                         new Runnable() {
                             @Override
@@ -1834,49 +1831,7 @@ final class SettingsUi {
                             public void run() {
                                 addRandomTheme(RandomTheme.DARK, null, null, false);
                             }
-                        },
-                        new Runnable() {
-                            @Override
-                            public void run() {
-                                pickBaseColor(false);
-                            }
-                        },
-                        new Runnable() {
-                            @Override
-                            public void run() {
-                                pickBaseColor(true);
-                            }
                         } }, true);
-    }
-
-    private static final String KEY_LAST_HOLIDAY = "last_holiday_color";
-
-    /**
-     * Bira se boja pozadine (svijetla/tamna tema se odredjuje po njenoj svjetlini); sa holidays = true bira se
-     * zatim i boja praznika (naslovi i praznici, svjetlina se podesava samo radi kontrasta). Ostalo je nasumicno.
-     * Pocetne boje u biracu su posljednje koje je korisnik unio.
-     */
-    private void pickBaseColor(final boolean holidays) {
-        ColorPicker.show(act, sp.getInt(KEY_LAST_BASE, Dark.BG), bg(), text(), "Боја позадине",
-                new ColorPicker.Listener() {
-                    @Override
-                    public void onColor(final int base) {
-                        sp.edit().putInt(KEY_LAST_BASE, base).commit();
-                        if (!holidays) {
-                            addRandomTheme(RandomTheme.ANY, Integer.valueOf(base), null, false);
-                            return;
-                        }
-                        ColorPicker.show(act, sp.getInt(KEY_LAST_HOLIDAY, Dark.HOLIDAY), bg(), text(),
-                                "Боја празника", new ColorPicker.Listener() {
-                                    @Override
-                                    public void onColor(int holiday) {
-                                        sp.edit().putInt(KEY_LAST_HOLIDAY, holiday).commit();
-                                        addRandomTheme(RandomTheme.ANY, Integer.valueOf(base),
-                                                Integer.valueOf(holiday), false);
-                                    }
-                                });
-                    }
-                });
     }
 
     /** Tema koju je napravio generator i nije preimenovana (naziv "Pridjev imenica"). */
@@ -1896,12 +1851,11 @@ final class SettingsUi {
             else if (res.adjustedHoliday) toast("Боја празника је прилагођена ради читљивости");
         }
         Themes.Theme cur = Themes.find(themes, calcActiveThemeId());
-        int gender = base == null ? NameGen.MASC : (holidayColor == null ? NameGen.FEM : NameGen.NEUT);
         java.util.Set<String> taken = new java.util.HashSet<String>();
         for (Themes.Theme x : themes) {
             if (!(replaceCurrent && x == cur)) taken.add(x.name);
         }
-        String name = taken.contains(res.name) ? NameGen.unique(gender, new java.util.Random(), taken, res.name) : res.name;
+        String name = taken.contains(res.name) ? NameGen.unique(new java.util.Random(), taken, res.name) : res.name;
         Themes.Theme n = new Themes.Theme("t" + System.currentTimeMillis(), name);
         n.colors.putAll(res.colors);
         for (String[] c : Colors.HIDDEN) {
@@ -1909,6 +1863,9 @@ final class SettingsUi {
         }
         int at = (replaceCurrent && isGeneratedTheme(cur)) ? themes.indexOf(cur) : -1;
         if (at >= 0) {
+            // zakljucane boje ostaju netaknute, i dalje su zakljucane
+            for (String k : cur.locked) n.colors.put(k, cur.color(k));
+            n.locked.addAll(cur.locked);
             clearUndo(themes.get(at));
             themes.set(at, n);
             if (cur.id.equals(selLightId)) selLightId = n.id;
@@ -1922,25 +1879,22 @@ final class SettingsUi {
     }
 
     /**
-     * Ponovo generise izabranu generisanu temu (bez nove teme). Rod u nazivu govori kako je nastala:
-     * muski = nasumicna svijetla/tamna (po svjetlini pozadine), zenski = iz boje pozadine,
-     * srednji = iz boje pozadine i boje praznika (obje se uzimaju iz same teme).
+     * Ponovo generise izabranu generisanu temu (bez nove teme). Zakljucane boje se ne diraju; ako je zakljucana
+     * pozadina, tema se pravi oko nje, a ako su zakljucani praznici, naslovi i praznici prate njihovu nijansu.
+     * Bez zakljucane pozadine ostaje svijetla/tamna kakva je bila.
      */
     private void regenerateRandomTheme() {
         Themes.Theme cur = Themes.find(themes, calcActiveThemeId());
-        int gender = NameGen.parse(cur.name);
-        if (gender < 0) {
+        if (NameGen.parse(cur.name) < 0) {
             toast("Изабрана тема није насумична (или је преименована)");
             return;
         }
         int bgColor = Colors.parse(cur.color("c_bg")).intValue();
-        if (gender == NameGen.MASC) {
-            int mode = RandomTheme.rgbToHsl(bgColor)[2] >= 0.5f ? RandomTheme.LIGHT : RandomTheme.DARK;
-            addRandomTheme(mode, null, null, true);
-            return;
-        }
-        Integer holiday = gender == NameGen.NEUT ? Integer.valueOf(Colors.parse(cur.color("c_holiday")).intValue()) : null;
-        addRandomTheme(RandomTheme.ANY, Integer.valueOf(bgColor), holiday, true);
+        Integer base = cur.locked.contains("c_bg") ? Integer.valueOf(bgColor) : null;
+        Integer holiday = cur.locked.contains("c_holiday")
+                ? Integer.valueOf(Colors.parse(cur.color("c_holiday")).intValue()) : null;
+        int mode = RandomTheme.rgbToHsl(bgColor)[2] >= 0.5f ? RandomTheme.LIGHT : RandomTheme.DARK;
+        addRandomTheme(mode, base, holiday, true);
     }
 
     private void renameTheme(final Themes.Theme t) {
@@ -2131,6 +2085,11 @@ final class SettingsUi {
         }
     }
 
+    private void refreshLock(ImageView lock, Themes.Theme t, String key) {
+        boolean on = t.locked.contains(key);
+        lock.setImageDrawable(Icons.get(on ? Icons.LOCK : Icons.UNLOCK, on ? text() : dim(), dp(24)));
+    }
+
     private View makeColorRow(final Themes.Theme t, final String key, String label) {
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -2143,6 +2102,21 @@ final class SettingsUi {
         tv.setTextSize(15f);
         tv.setTextColor(text());
         row.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        // katanac: zakljucana boja se ne mijenja pri ponovnom generisanju teme
+        final ImageView lock = new ImageView(act);
+        lock.setPadding(dp(6), dp(6), dp(6), dp(6));
+        lock.setContentDescription("Закључај боју");
+        refreshLock(lock, t, key);
+        lock.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!t.locked.remove(key)) t.locked.add(key);
+                saveThemes();
+                refreshLock(lock, t, key);
+            }
+        });
+        row.addView(lock, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
         final View swatch = new View(act);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(36), dp(36));

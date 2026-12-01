@@ -5,9 +5,8 @@ import java.util.Set;
 
 /**
  * Nazivi generisanih tema: "<Pridjev boje> <imenica>" (pridjev pocinje velikim slovom). Pridjev je ime boje iz tabele COLORS koje je najblize
- * boji pozadine (npr. "рубинска", "пудераста", "тегет"), a za srednji rod i boji praznika
- * ("пруско-корално"). Rod imenice govori kako je tema napravljena: muski = nasumicna svijetla/tamna,
- * zenski = iz boje pozadine, srednji = iz boje pozadine i boje praznika. Bez Android/Xposed zavisnosti.
+ * boji pozadine (npr. "рубинска", "пудераста", "тегет"). Imenica se bira iz svih rodova (muski, zenski, srednji),
+ * a pridjev se slaze sa njenim rodom. Bez Android/Xposed zavisnosti.
  */
 final class NameGen {
     private NameGen() {}
@@ -15,9 +14,10 @@ final class NameGen {
     /** Prefiks naziva generisane teme (prazan = nema prefiksa). */
     static final String PREFIX = "";
 
-    static final int MASC = 0; // svijetla/tamna (nasumicna)
-    static final int FEM = 1;  // iz boje pozadine
-    static final int NEUT = 2; // iz boje pozadine i boje praznika
+    // gramaticki rod imenice (indeks u NOUNS)
+    static final int MASC = 0;
+    static final int FEM = 1;
+    static final int NEUT = 2;
 
     /** Ispod ove zasicenosti boja se smatra sivom (bez nijanse). */
     private static final float NEUTRAL = 0.04f;
@@ -371,19 +371,32 @@ final class NameGen {
         return nouns[r.nextInt(nouns.length)];
     }
 
-    /**
-     * Naziv za zadati rod iz boje pozadine (0xRRGGBB ili 0xffRRGGBB).
-     */
-    static String make(int gender, Random r, int bg) {
+    /** Nasumican rod, srazmjerno broju imenica svakog roda (sve imenice imaju istu sansu). */
+    private static int randomGender(Random r) {
+        int total = 0;
+        for (String[] n : NOUNS) total += n.length;
+        int k = r.nextInt(total);
+        for (int g = 0; g < NOUNS.length; g++) {
+            if (k < NOUNS[g].length) return g;
+            k -= NOUNS[g].length;
+        }
+        return MASC;
+    }
+
+    /** Naziv iz boje pozadine (0xRRGGBB ili 0xffRRGGBB): imenica bilo kog roda, pridjev se slaze sa njom. */
+    static String make(Random r, int bg) {
+        int gender = randomGender(r);
         String adj = bgAdjective(gender, bg, r);
         return PREFIX + capitalize(adj) + " " + randomNoun(gender, r);
     }
 
     /**
-     * Naziv koji nije u skupu zauzetih: mijenja se samo imenica iz zadatog naziva (pridjev ostaje), a poslije
-     * 200 pokusaja dodaje broj.
+     * Naziv koji nije u skupu zauzetih: mijenja se samo imenica iz zadatog naziva (pridjev ostaje, pa i imenica
+     * ostaje istog roda), a poslije 200 pokusaja dodaje broj.
      */
-    static String unique(int gender, Random r, Set<String> taken, String name) {
+    static String unique(Random r, Set<String> taken, String name) {
+        int gender = parse(name);
+        if (gender < 0) gender = MASC;
         int sp = name.indexOf(' ', PREFIX.length());
         String start = sp < 0 ? name : name.substring(0, sp + 1);
         String n = name;

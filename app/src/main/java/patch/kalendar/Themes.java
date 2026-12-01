@@ -24,6 +24,8 @@ final class Themes {
         String name;
         /** kljuc (iz Colors.ALL) -> "rrggbb"; nedostajuci kljucevi se uzimaju iz Colors.def. */
         final Map<String, String> colors = new LinkedHashMap<String, String>();
+        /** Zakljucane boje (kljucevi iz Colors.ALL): ponovno generisanje teme ih ne mijenja. */
+        final java.util.Set<String> locked = new java.util.LinkedHashSet<String>();
 
         Theme(String id, String name) {
             this.id = id;
@@ -77,6 +79,7 @@ final class Themes {
             Theme t = new Theme(newId, newName);
             for (String[] c : Colors.ALL) t.colors.put(c[0], color(c[0]));
             for (String[] c : Colors.HIDDEN) t.colors.put(c[0], color(c[0]));
+            t.locked.addAll(locked);
             return t;
         }
     }
@@ -219,6 +222,7 @@ final class Themes {
                             if (v != null) t.colors.put(k, Colors.hex(v.intValue()));
                         }
                     }
+                    readLocks(o, t);
                     materialize(t);
                     out.add(t);
                 }
@@ -262,6 +266,7 @@ final class Themes {
                     if (v != null) t.colors.put(k, Colors.hex(v.intValue()));
                 }
                 if (!t.colors.isEmpty()) {
+                    readLocks(o, t);
                     materialize(t);
                     out.add(t);
                 }
@@ -270,6 +275,21 @@ final class Themes {
             return null;
         }
         return out.isEmpty() ? null : out;
+    }
+
+    /** Ucitava zakljucane boje teme (samo poznati kljucevi iz Colors.ALL). */
+    private static void readLocks(JSONObject o, Theme t) {
+        JSONArray a = o.optJSONArray("locks");
+        if (a == null) return;
+        for (int i = 0; i < a.length(); i++) {
+            String k = a.optString(i, "");
+            for (String[] c : Colors.ALL) {
+                if (c[0].equals(k)) {
+                    t.locked.add(k);
+                    break;
+                }
+            }
+        }
     }
 
     static String toJson(List<Theme> list) {
@@ -283,6 +303,7 @@ final class Themes {
                 JSONObject c = new JSONObject();
                 for (Map.Entry<String, String> e : t.colors.entrySet()) c.put(e.getKey(), e.getValue());
                 o.put("colors", c);
+                if (!t.locked.isEmpty()) o.put("locks", new JSONArray(t.locked));
                 arr.put(o);
             }
         } catch (JSONException e) {

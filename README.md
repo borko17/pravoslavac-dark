@@ -11,7 +11,7 @@ i prikazu teksta.
 
 - **Tamna tema** za celu aplikaciju: trake i tabovi, liste, meni, redovi kalendara, dijalozi, kao i
   sadržaj knjiga, molitvi i žitija (WebView)
-- **Uređivač tema**: 46 podesivih boja (među njima zasebne boje nedeljne trake, meseca i godine i naslova kalendara; i njih zadaje generator nasumičnih tema), birač boje (prstenovi nijanse, zasićenosti i svetline + unos
+- **Uređivač tema**: 47 podesivih boja (među njima zasebne boje nedeljne trake, meseca i godine i naslova kalendara; i njih zadaje generator nasumičnih tema), birač boje (prstenovi nijanse, zasićenosti i svetline + unos
   hex koda), preimenovanje, brisanje, kopiranje i neograničeno vraćanje izmena (undo).
 - **Nasumične teme** (svetle ili tamne) sa zagarantovanim kontrastom slova i pozadine (WCAG omjer
   kontrasta), uključujući teme generisane iz vlastite boje pozadine i boje praznika.
@@ -135,22 +135,23 @@ Ugrađena je jedna tema, **Tamna**, a sve ostale pravite sami.
 
 | Grupa | Boje |
 | --- | --- |
-| Pozadine | kalendar, meni, knjige i žitija |
+| Pozadine | kalendar, meni, knjige i žitija, tabovi |
 | Kalendar | neparni dani, okvir današnjeg dana |
 | Tekst | kalendar i podmeniji, naslovi/praznici/postovi, oznake verzija (Srpski, Crkvenoslovenski), liste knjiga i molitvi, slova na tabovima, linkovi, posećeni linkovi |
-| Elementi | tabovi, traka meseca i godine, klizač |
+| Elementi | traka meseca i godine, klizač |
 | Linije | ispod aktivnog taba, ispod datuma u kalendaru, razdelnici kalendara i menija, liste molitvi i knjiga |
 
 ### Nasumične teme
 
 Izbor iz menija „Nasumična tema“:
 
-- **Svetla** / **Tamna** – potpuno nasumična tema,
-- **Od moje boje: pozadina** – nijansa, zasićenost i svetlina pozadine dolaze iz vaše boje (ograničene na raspon
-  u kojem je čitljivost zagarantovana), ostalo je nasumično,
-- **Od moje boje: pozadina i boja praznika** – dodatno zadajete boju naslova i praznika.
+- **Svetla** / **Tamna** – potpuno nasumična tema.
 
-Ako je zadatu boju trebalo prilagoditi radi čitljivosti, dobićete obaveštenje. Generisane teme dobijaju
-nazive tipa „boja + imenica“ (npr. *rubinska …*), a rod imenice govori kako je tema nastala (muški – nasumična,
-ženski – iz boje pozadine, srednji – iz boje pozadine i praznika). Zato **Ponovo generiši** radi samo na
+**Zaključavanje boja:** u uređivaču boja svaka boja ima katanac. Zaključana boja se ne menja pri **Ponovo generiši**:
+sve ostale boje se prave ponovo, a zaključane ostaju kakve jesu (i dalje zaključane). Ako je zaključana pozadina,
+tema se pravi oko nje (svetla/tamna po njenoj svetlini), a ako je zaključana boja praznika, naslovi i praznici prate
+njenu nijansu. Ako je zaključana pozadina morala biti prilagođena radi čitljivosti, ostale boje se računaju prema
+prilagođenoj, ali zaključana vrednost se čuva tačno. Zaključane boje se čuvaju uz temu (i u rezervnoj kopiji).
+
+Generisane teme dobijaju nazive tipa „boja + imenica“ (npr. *rubinska …*). Zato **Ponovo generiši** radi samo na
 temama koje nisu preimenovane.

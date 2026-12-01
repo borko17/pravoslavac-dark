@@ -28,6 +28,8 @@ final class Icons {
     static final int UNDO = 14;        // vrati jedan korak (zakrivljena strelica ulijevo)
     static final int DOWNLOAD = 15;    // preuzmi (strelica nadolje na podlozi)
     static final int CLOSE = 16;       // zatvori (x)
+    static final int LOCK = 17;        // zakljucano (katanac)
+    static final int UNLOCK = 18;      // otkljucano (otvoren katanac)
 
     private Icons() {}
 
@@ -284,6 +286,28 @@ final class Icons {
                     p.lineTo(4.5f, 19.5f);
                     p.lineTo(19.5f, 19.5f);
                     p.lineTo(19.5f, 15.5f);
+                    c.drawPath(p, line);
+                    break;
+                case LOCK:
+                    r.set(5.5f, 11f, 18.5f, 21f);
+                    c.drawRoundRect(r, 2f, 2f, fill);
+                    p.reset();
+                    p.moveTo(8.5f, 11f);
+                    p.lineTo(8.5f, 8f);
+                    r.set(8.5f, 3.5f, 15.5f, 12.5f);
+                    p.arcTo(r, 180f, 180f);
+                    p.lineTo(15.5f, 11f);
+                    c.drawPath(p, line);
+                    break;
+                case UNLOCK:
+                    r.set(5.5f, 11f, 18.5f, 21f);
+                    c.drawRoundRect(r, 2f, 2f, line);
+                    p.reset();
+                    p.moveTo(8.5f, 11f);
+                    p.lineTo(8.5f, 8f);
+                    r.set(8.5f, 3.5f, 15.5f, 12.5f);
+                    p.arcTo(r, 180f, 180f);
+                    p.lineTo(15.5f, 6.5f);
                     c.drawPath(p, line);
                     break;
                 case CLOSE:
