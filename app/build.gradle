@@ -17,8 +17,8 @@ android {
         //noinspection TargetSdkVersion
         targetSdk 35
         // versionCode: cijeli broj, povecaj za 1 pri SVAKOM novom izdanju. versionName: tekst koji se prikazuje (i ulazi u ime APK-a).
-        versionCode 6
-        versionName '1.4.0'
+        versionCode 7
+        versionName '1.5.3'
     }
 
     signingConfigs {
