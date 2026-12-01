@@ -38,7 +38,10 @@ final class Themes {
             if ("c_scroll".equals(key)) return color("c_red_bar");  // starije teme: klizač = boja crvenih linija
             if ("c_set_bg".equals(key)) return color("c_bg");        // starije teme: podesavanja su u bojama kalendara
             if ("c_set_text".equals(key)) return color("c_text");
-            if ("c_bold".equals(key)) return color("c_text");
+            if ("c_bold".equals(key)) {   // starije / ugradjene teme: zuckasta nijansa prema pozadini (ne bijela)
+                Integer bg = Colors.parse(color("c_bg"));
+                return Dark.lum(bg == null ? 0 : bg.intValue()) < 0.5f ? "fff4bc" : "5a4300";
+            }
             if ("c_switch".equals(key)) return color("c_accent");
             if ("c_web_body".equals(key)) return color("c_web_text");   // starije teme: tekst stranica = boja liste knjiga i molitvi
             if ("c_web_mark".equals(key)) {
