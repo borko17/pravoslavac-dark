@@ -340,13 +340,15 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookInitPackageResou
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
                 if (!Prefs.dark()) {
-                    try {   // tema "Православац": boja se ne mijenja, samo font naslova / praznika
+                    try {   // tema "Православац": boja se ne mijenja, samo font naslova / praznika / bold
+                        android.widget.TextView tv = (android.widget.TextView) param.thisObject;
                         int c0 = ((Integer) param.args[0]).intValue();
-                        String k0 = Dark.fgKey(c0);
-                        if ("c_title".equals(k0) || "c_holiday".equals(k0)) {
-                            Fonts.apply((android.widget.TextView) param.thisObject, k0);
+                        boolean bold0 = Dark.boldText(tv);
+                        String k0 = Dark.fgKey(c0, bold0);
+                        if ("c_title".equals(k0) || "c_holiday".equals(k0) || "c_bold".equals(k0)) {
+                            Fonts.apply(tv, k0);
                         } else if (c0 == DARK_RED) {
-                            Fonts.apply((android.widget.TextView) param.thisObject, "c_holiday");
+                            Fonts.apply(tv, "c_holiday");
                         }
                     } catch (Throwable t) {
                         XposedBridge.log(t);
@@ -355,14 +357,15 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookInitPackageResou
                 }
                 try {
                     if (Dark.applying) return;
+                    android.widget.TextView tv = (android.widget.TextView) param.thisObject;
                     // nedeljna traka, mjesec i godina, naslov kalendara: boja teksta iz teme, kako god je app postavi
-                    int role = Dark.roleColor((View) param.thisObject);
+                    int role = Dark.roleColor(tv);
                     if (role != 0) {
                         param.args[0] = Integer.valueOf(role);
                         return;
                     }
                     int c = ((Integer) param.args[0]).intValue();
-                    Object tr = ((View) param.thisObject).getTag(Dark.TAG_TROLE);
+                    Object tr = tv.getTag(Dark.TAG_TROLE);
                     if (tr instanceof String) {   // datum, dan, mrs / postovi: boja prema ulozi teksta
                         String k = (String) tr;
                         boolean fixed = "c_meat".equals(k) || "c_fast".equals(k);
@@ -372,15 +375,20 @@ public class Hook implements IXposedHookLoadPackage, IXposedHookInitPackageResou
                             return;
                         }
                     }
-                    String fk = Dark.fgKey(c);
-                    if ("c_title".equals(fk) || "c_holiday".equals(fk)) {
-                        ((View) param.thisObject).setTag(Dark.TAG_ORIG, Integer.valueOf(c));
+                    boolean bold = Dark.boldText(tv);
+                    String fk = Dark.fgKey(c, bold);
+                    if ("c_bold".equals(fk)) {
+                        tv.setTag(Dark.TAG_ORIG, Integer.valueOf(c));
+                        param.args[0] = Integer.valueOf(Dark.BOLD);
+                        Fonts.apply(tv, "c_bold");
+                    } else if ("c_title".equals(fk) || "c_holiday".equals(fk)) {
+                        tv.setTag(Dark.TAG_ORIG, Integer.valueOf(c));
                         param.args[0] = Integer.valueOf("c_title".equals(fk) ? Dark.TITLE : Dark.HOLIDAY);
-                        Fonts.apply((android.widget.TextView) param.thisObject, fk);
+                        Fonts.apply(tv, fk);
                     } else if (c == DARK_RED) {
-                        ((View) param.thisObject).setTag(Dark.TAG_ORIG, Integer.valueOf(c));
+                        tv.setTag(Dark.TAG_ORIG, Integer.valueOf(c));
                         param.args[0] = Integer.valueOf(Dark.HOLIDAY);
-                        Fonts.apply((android.widget.TextView) param.thisObject, "c_holiday");
+                        Fonts.apply(tv, "c_holiday");
                     }
                 } catch (Throwable t) {
                     XposedBridge.log(t);

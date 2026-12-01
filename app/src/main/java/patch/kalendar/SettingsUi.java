@@ -407,7 +407,7 @@ final class SettingsUi {
 
     /** Izabrana je tema sa bojama (true) ili "Православац" = originalne boje aplikacije (false). */
     private boolean themed() {
-        return !Themes.isOrig(selId);
+        return !Themes.isOrig(calcActiveThemeId());
     }
 
     private int bg() {
@@ -900,6 +900,56 @@ final class SettingsUi {
                     if (fam.length() > 0 && !have.contains(fam) && !missing.contains(fam)) missing.add(fam);
                 }
             }
+            if (missing.isEmpty()) {
+                finishImport(p, 0, missing);
+            } else {
+                downloadMissingFonts(p, missing);   // preuzmi fontove iz datoteke, pa tek onda zavrsi uvoz
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(t);
+            toast("Увоз није успио.");
+        }
+    }
+
+    /** Fontovi iz datoteke koji nisu na ovom telefonu: modul ih preuzme (mreza), pa se uvoz zavrsava. */
+    private void downloadMissingFonts(final org.json.JSONObject p, final java.util.List<String> missing) {
+        Toast.makeText(act.getApplicationContext(), "Преузимам фонтове из датотеке (" + missing.size() + ")…",
+                Toast.LENGTH_LONG).show();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final java.util.List<String> failed = new java.util.ArrayList<String>();
+                int ok = 0;
+                FontClient fc = new FontClient(act);
+                for (String fam : missing) {
+                    try {
+                        fc.download(fam);
+                        ok++;
+                    } catch (Throwable t) {
+                        failed.add(fam);
+                    }
+                }
+                final int done = ok;
+                act.runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            finishImport(p, done, failed);
+                        } catch (Throwable t) {
+                            XposedBridge.log(t);
+                            toast("Увоз није успио.");
+                        }
+                    }
+                });
+            }
+        }, "pdk-import-fonts").start();
+    }
+
+    /** Zavrsetak uvoza (teme, izbor termina...); failed = fontovi koji se nisu mogli preuzeti (vracaju se na originalni). */
+    private void finishImport(org.json.JSONObject o, int downloaded, java.util.List<String> failed) {
+        try {
+            org.json.JSONObject p = o;
+            Fonts.reset();
             pruneMissingFonts();
 
             String tj = p.optString(Themes.KEY_THEMES, "");
@@ -916,9 +966,10 @@ final class SettingsUi {
             dirty = true;
 
             StringBuilder msg = new StringBuilder("Подешавања су увезена.");
-            if (!missing.isEmpty()) {
-                msg.append(" Преузмите фонтове (таб Фонтови): ");
-                for (int i = 0; i < missing.size(); i++) msg.append(i > 0 ? ", " : "").append(missing.get(i));
+            if (downloaded > 0) msg.append(" Преузето фонтова: ").append(downloaded).append(".");
+            if (!failed.isEmpty()) {
+                msg.append(" Нису преузети (провјерите интернет и преузмите у табу Фонтови): ");
+                for (int i = 0; i < failed.size(); i++) msg.append(i > 0 ? ", " : "").append(failed.get(i));
             }
             Toast.makeText(act.getApplicationContext(), msg.toString(), Toast.LENGTH_LONG).show();
             recreateKeepingSettings();
@@ -1844,7 +1895,7 @@ final class SettingsUi {
             else if (res.adjusted) toast("Боја позадине је прилагођена ради читљивости");
             else if (res.adjustedHoliday) toast("Боја празника је прилагођена ради читљивости");
         }
-        Themes.Theme cur = Themes.find(themes, selId);
+        Themes.Theme cur = Themes.find(themes, calcActiveThemeId());
         int gender = base == null ? NameGen.MASC : (holidayColor == null ? NameGen.FEM : NameGen.NEUT);
         java.util.Set<String> taken = new java.util.HashSet<String>();
         for (Themes.Theme x : themes) {
@@ -1860,6 +1911,8 @@ final class SettingsUi {
         if (at >= 0) {
             clearUndo(themes.get(at));
             themes.set(at, n);
+            if (cur.id.equals(selLightId)) selLightId = n.id;
+            if (cur.id.equals(selDarkId)) selDarkId = n.id;
         } else {
             themes.add(n);
         }
@@ -1874,7 +1927,7 @@ final class SettingsUi {
      * srednji = iz boje pozadine i boje praznika (obje se uzimaju iz same teme).
      */
     private void regenerateRandomTheme() {
-        Themes.Theme cur = Themes.find(themes, selId);
+        Themes.Theme cur = Themes.find(themes, calcActiveThemeId());
         int gender = NameGen.parse(cur.name);
         if (gender < 0) {
             toast("Изабрана тема није насумична (или је преименована)");

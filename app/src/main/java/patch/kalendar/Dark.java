@@ -33,6 +33,7 @@ final class Dark {
     static int BAR = 0xff1f2a3f;
     static int BAR_DARK = 0xff0f1626;
     static int TEXT = 0xffe0dcd0;
+    static int BOLD = 0xfff4bc67;
     static int ACCENT = 0xff6495ed;
     static int DIVIDER = 0xff333333;
     static int RED_LINE = 0xffdc143c;
@@ -88,6 +89,7 @@ final class Dark {
         BAR = Prefs.color("c_bar");
         BAR_DARK = Prefs.color("c_bar_dark");
         TEXT = Prefs.color("c_text");
+        BOLD = Prefs.color("c_bold");
         ACCENT = Prefs.color("c_accent");
         DIVIDER = Prefs.color("c_divider");
         RED_LINE = Prefs.color("c_red_line");
@@ -489,21 +491,150 @@ final class Dark {
         return tk;
     }
 
-    /** Ključ fonta za tekst koji je (većim dijelom) obojen spanovima praznične / naslovne crvene boje, ili null. */
+    static boolean isBold(TextView tv) {
+        if (tv == null) return false;
+        android.graphics.Typeface tf = tv.getTypeface();
+        if (tf != null && tf.isBold()) return true;
+        return tv.getPaint() != null && tv.getPaint().isFakeBoldText();
+    }
+
+    static boolean isBoldSpan(android.text.style.StyleSpan s) {
+        if (s == null) return false;
+        int st = s.getStyle();
+        return st == android.graphics.Typeface.BOLD || st == android.graphics.Typeface.BOLD_ITALIC;
+    }
+
+    /**
+     * Neutralna boja obicnog teksta (tamna siva / crna ili vec boja teksta teme). Samo takav tekst smije postati "masan"
+     * (svetac u kalendaru); crvena slova (praznici, naslovi) i sve ostale boje zadrzavaju svoju boju.
+     */
+    static boolean isNeutralFg(int c) {
+        int rgb = c & 0xffffff;
+        if (rgb == (TEXT & 0xffffff) || rgb == (BOLD & 0xffffff)) return true;
+        if (lum(c) >= 0.5f) return false;
+        return toHsl(c)[1] < 0.2f;
+    }
+
+    /** Trenutna (zadana) boja TextView-a je neutralna, tj. nije crveno slovo / naslov / posebna boja. */
+    static boolean tvNeutral(TextView tv) {
+        return tv != null && isNeutralFg(tv.getTextColors().getDefaultColor());
+    }
+
+    /** TextView je u traci, tabu, meniju, listi knjiga, dijalogu ili je dugme: tu se "masna" boja nikad ne primjenjuje. */
+    private static boolean inChrome(View v) {
+        try {
+            View p = v;
+            for (int i = 0; i < 12 && p != null; i++) {
+                if (p.getTag(TAG_BAR) != null || p.getTag(TAG_SUN) != null || p.getTag(TAG_BOOKLIST) != null) return true;
+                String n = p.getClass().getName();
+                if (n.endsWith("Toolbar") || n.endsWith("TabLayout") || n.endsWith("ExpandableListView")
+                        || n.contains("NavigationView") || n.contains("ActionBar") || n.contains("AlertController")
+                        || n.contains("ButtonBarLayout") || n.contains("DialogTitle") || n.contains("Spinner")
+                        || n.contains("ListPopup") || n.contains("PopupMenu")) {
+                    return true;
+                }
+                Object par = p.getParent();
+                p = par instanceof View ? (View) par : null;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /**
+     * TextView smije dobiti "masnu" boju / font samo ako je obican tekst (svetac u kalendaru): ne datum, dan, mrs / post oznake,
+     * naslov kalendara, trake, tabovi, meni, dugmad, polja za unos, dijalozi ni podesavanja.
+     */
+    static boolean boldAllowed(TextView tv, CharSequence cs) {
+        if (tv == null) return false;
+        if (inSettings(tv) || inTabs(tv)) return false;
+        if (tv instanceof android.widget.Button || tv instanceof android.widget.EditText
+                || tv instanceof android.widget.CheckedTextView) return false;
+        if (tv.getTag(TAG_TROLE) != null || tv.getTag(TAG_TITLE) != null) return false;
+        if (roleKey(tv) != null) return false;
+        if (cs != null && (textRole(cs) != null || isCalTitleText(cs))) return false;
+        return !inChrome(tv);
+    }
+
+    /** Broj znakova koje pokrivaju podebljani StyleSpan-ovi. */
+    private static int boldSpanLength(CharSequence cs) {
+        if (!(cs instanceof Spanned) || cs.length() == 0) return 0;
+        Spanned sp = (Spanned) cs;
+        int n = sp.length();
+        boolean[] m = new boolean[n];
+        for (android.text.style.StyleSpan s : sp.getSpans(0, n, android.text.style.StyleSpan.class)) {
+            if (!isBoldSpan(s)) continue;
+            int a = Math.max(0, sp.getSpanStart(s));
+            int b = Math.min(n, sp.getSpanEnd(s));
+            for (int i = a; i < b; i++) m[i] = true;
+        }
+        int cnt = 0;
+        for (boolean x : m) if (x) cnt++;
+        return cnt;
+    }
+
+    /** Tekst je podebljan (cijeli TextView ili vecina teksta kroz StyleSpan) i smije dobiti masni font / boju. */
+    static boolean boldText(TextView tv) {
+        if (tv == null) return false;
+        CharSequence cs = tv.getText();
+        if (!boldAllowed(tv, cs)) return false;
+        if (isBold(tv)) return true;
+        int len = cs == null ? 0 : cs.length();
+        return len > 0 && boldSpanLength(cs) * 2 >= len;
+    }
+
+    /** Maska znakova koji su podebljani, neutralne boje (ne crvena slova) i zato dobijaju masnu boju; null ako nema nijednog. */
+    private static boolean[] boldMask(Spanned sp, int n, boolean tvBold, boolean tvNeutral) {
+        boolean[] bold = new boolean[n];
+        boolean any = false;
+        if (tvBold) {
+            java.util.Arrays.fill(bold, true);
+            any = true;
+        }
+        for (android.text.style.StyleSpan s : sp.getSpans(0, n, android.text.style.StyleSpan.class)) {
+            if (!isBoldSpan(s)) continue;
+            int a = Math.max(0, sp.getSpanStart(s));
+            int b = Math.min(n, sp.getSpanEnd(s));
+            for (int i = a; i < b; i++) {
+                bold[i] = true;
+                any = true;
+            }
+        }
+        if (!any) return null;
+        boolean[] neut = new boolean[n];
+        java.util.Arrays.fill(neut, tvNeutral);
+        for (ForegroundColorSpan f : sp.getSpans(0, n, ForegroundColorSpan.class)) {
+            boolean nf = isNeutralFg(f.getForegroundColor());
+            int a = Math.max(0, sp.getSpanStart(f));
+            int b = Math.min(n, sp.getSpanEnd(f));
+            for (int i = a; i < b; i++) neut[i] = nf;
+        }
+        boolean has = false;
+        for (int i = 0; i < n; i++) {
+            bold[i] = bold[i] && neut[i];
+            if (bold[i]) has = true;
+        }
+        return has ? bold : null;
+    }
+
+    /** Ključ fonta za tekst koji je (većim dijelom) obojen spanovima praznične / naslovne crvene boje ili podebljan, ili null. */
     static String spanFontKey(CharSequence cs) {
         if (!(cs instanceof Spanned) || cs.length() == 0) return null;
         Spanned sp = (Spanned) cs;
         int hol = 0;
         int tit = 0;
+        int bld = 0;
         for (ForegroundColorSpan f : sp.getSpans(0, sp.length(), ForegroundColorSpan.class)) {
             int len = sp.getSpanEnd(f) - sp.getSpanStart(f);
             String k = fgKey(f.getForegroundColor());
             if ("c_holiday".equals(k)) hol += len;
             else if ("c_title".equals(k)) tit += len;
+            else if ("c_bold".equals(k)) bld += len;
         }
         int half = cs.length() / 2;
         if (hol >= half && hol >= tit && hol > 0) return "c_holiday";
         if (tit >= half && tit > 0) return "c_title";
+        if (bld >= half && bld > 0) return "c_bold";
         return null;
     }
 
@@ -543,19 +674,24 @@ final class Dark {
     }
 
     /**
-     * Kljuc teksta za izvornu (ili vec temu) boju teksta u kalendaru: obican tamni tekst -> \"Текст календара\",
-     * tamnocrveni -> \"Празници и постови\" / \"Текст наслова\" (isto razlikovanje kao u mapFg), ili null.
+     * Kljuc teksta za izvornu (ili vec temu) boju teksta u kalendaru: obican tamni tekst -> "Текст календара" (ili "c_bold" ako je podebljan),
+     * tamnocrveni -> "Празници и постови" / "Текст наслова" (isto razlikovanje kao u mapFg), ili null.
      */
-    static String fgKey(int c) {
+    static String fgKey(int c, boolean isBold) {
         int rgb = c & 0xffffff;
-        if (rgb == (TEXT & 0xffffff)) return "c_text";            // resurs \"textcolormain\" je vec zamijenjen
+        if (rgb == (TEXT & 0xffffff)) return isBold ? "c_bold" : "c_text";
+        if (rgb == (BOLD & 0xffffff)) return "c_bold";
         if (rgb == (HOLIDAY & 0xffffff)) return "c_holiday";
         if (rgb == (TITLE & 0xffffff)) return "c_title";
         if (lum(c) >= 0.5f) return null;
         float[] hsl = toHsl(c);
-        if (hsl[1] < 0.2f) return "c_text";
+        if (hsl[1] < 0.2f) return isBold ? "c_bold" : "c_text";
         if (hsl[1] >= 0.6f && (hsl[0] <= 15f || hsl[0] >= 345f)) return hsl[2] >= 0.36f ? "c_holiday" : "c_title";
         return null;
+    }
+
+    static String fgKey(int c) {
+        return fgKey(c, false);
     }
 
     /** Svi ForegroundColorSpan-ovi u tekstu dobijaju datu boju (tekst traka ima jednu boju). */
@@ -1484,7 +1620,6 @@ final class Dark {
             }
             if (applyTextRole(tv, tv.getText()) != null) return;   // datum, dan ili oznaka: vlastiti font i boja
             ColorStateList cur = tv.getTextColors();
-            // font: slova na tabovima, inace prema (izvornoj) boji teksta; vec dodijeljen font se samo osvjezi
             String fk = inTabs(tv) ? "c_tab_text" : fgKey(cur.getDefaultColor());
             if (fk != null) Fonts.apply(tv, fk);
             else Fonts.refresh(tv);
@@ -1605,16 +1740,40 @@ final class Dark {
             }
             return spansToColor(cs, role);
         }
-        if (applyTextRole(tv, cs) == null) {
-            String sk = spanFontKey(cs);   // crveni spanovi (praznici / naslovi): font te stavke
-            if (sk != null) Fonts.apply(tv, sk);
+        if (applyTextRole(tv, cs) != null) {
+            return fixSpans(cs);   // datum, dan, mrs / post: nikad masna boja
         }
-        return fixSpans(cs);
+        boolean allow = boldAllowed(tv, cs);
+        boolean neutral = allow && tvNeutral(tv);
+        boolean tvBold = neutral && isBold(tv);
+        String sk = spanFontKey(cs);   // crveni spanovi (praznici / naslovi): font te stavke
+        if (sk != null) {
+            Fonts.apply(tv, sk);
+        } else if (neutral && (tvBold || (cs != null && cs.length() > 0 && boldSpanLength(cs) * 2 >= cs.length()))) {
+            Fonts.apply(tv, "c_bold");
+        }
+        return fixSpans(cs, allow, tvBold, neutral);
     }
 
-    /** Popravlja ForegroundColorSpan / BackgroundColorSpan u tekstu. */
+    /** Popravlja ForegroundColorSpan / BackgroundColorSpan u tekstu (bez masne boje). */
     static CharSequence fixSpans(CharSequence cs) {
-        if (!(cs instanceof Spanned)) return cs;
+        return fixSpans(cs, false, false, false);
+    }
+
+    /**
+     * Popravlja ForegroundColorSpan / BackgroundColorSpan u tekstu. Ako je allowBold, podebljani dijelovi neutralne boje
+     * (cijeli TextView kad je tvBold, ili StyleSpan bold) dobijaju boju "Масна слова"; dijelovi obojeni crvenim slovima
+     * (praznici, naslovi) ili bilo kojom drugom bojom ostaju kakvi jesu.
+     */
+    static CharSequence fixSpans(CharSequence cs, boolean allowBold, boolean tvBold, boolean tvNeutral) {
+        if (!(cs instanceof Spanned)) {
+            if (allowBold && tvBold && tvNeutral && cs != null && cs.length() > 0) {
+                SpannableStringBuilder sb = new SpannableStringBuilder(cs);
+                sb.setSpan(new ForegroundColorSpan(BOLD), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                return sb;
+            }
+            return cs;
+        }
         Spanned sp = (Spanned) cs;
         int n = sp.length();
         if (n == 0) return cs;
@@ -1629,9 +1788,33 @@ final class Dark {
                 if (mapBg(b.getBackgroundColor()) != b.getBackgroundColor()) { changed = true; break; }
             }
         }
-        if (!changed) return cs;
+        // dijelovi koji postaju masni (parovi pocetak / kraj), osim onih koji vec imaju masnu boju
+        java.util.ArrayList<int[]> runs = new java.util.ArrayList<int[]>();
+        if (allowBold) {
+            boolean[] mask = boldMask(sp, n, tvBold, tvNeutral);
+            if (mask != null) {
+                int i = 0;
+                while (i < n) {
+                    if (!mask[i]) { i++; continue; }
+                    int j = i;
+                    while (j < n && mask[j]) j++;
+                    boolean covered = false;
+                    for (ForegroundColorSpan f : fg) {
+                        if ((f.getForegroundColor() & 0xffffff) == (BOLD & 0xffffff)
+                                && sp.getSpanStart(f) <= i && sp.getSpanEnd(f) >= j) {
+                            covered = true;
+                            break;
+                        }
+                    }
+                    if (!covered) runs.add(new int[] { i, j });
+                    i = j;
+                }
+            }
+        }
+        if (!changed && runs.isEmpty()) return cs;
+
         SpannableStringBuilder sb = new SpannableStringBuilder(sp);
-        for (ForegroundColorSpan f : sb.getSpans(0, n, ForegroundColorSpan.class)) {
+        for (ForegroundColorSpan f : sb.getSpans(0, sb.length(), ForegroundColorSpan.class)) {
             int col = f.getForegroundColor();
             int m = mapFg(col);
             if (m != col) {
@@ -1642,7 +1825,7 @@ final class Dark {
                 sb.setSpan(new ForegroundColorSpan(m), s, e, fl);
             }
         }
-        for (BackgroundColorSpan b : sb.getSpans(0, n, BackgroundColorSpan.class)) {
+        for (BackgroundColorSpan b : sb.getSpans(0, sb.length(), BackgroundColorSpan.class)) {
             int col = b.getBackgroundColor();
             int m = mapBg(col);
             if (m != col) {
@@ -1652,6 +1835,9 @@ final class Dark {
                 sb.removeSpan(b);
                 sb.setSpan(new BackgroundColorSpan(m), s, e, fl);
             }
+        }
+        for (int[] r : runs) {   // zadnji postavljeni span pobjeduje: masna boja preko obicne boje teksta
+            sb.setSpan(new ForegroundColorSpan(BOLD), r[0], r[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return sb;
     }
@@ -1702,7 +1888,12 @@ final class Dark {
         }
         if (fontTextRole(tv, cs) == null) {
             String sk = spanFontKey(cs);
-            if (sk != null) Fonts.apply(tv, sk);
+            if (sk != null) {
+                Fonts.apply(tv, sk);
+            } else if (boldAllowed(tv, cs) && tvNeutral(tv)
+                    && (isBold(tv) || (cs != null && cs.length() > 0 && boldSpanLength(cs) * 2 >= cs.length()))) {
+                Fonts.apply(tv, "c_bold");
+            }
         }
     }
 
@@ -1764,7 +1955,8 @@ final class Dark {
                 return;
             }
             if (fontTextRole(tv, tv.getText()) != null) return;
-            String fk = inTabs(tv) ? "c_tab_text" : fgKey(tv.getTextColors().getDefaultColor());
+            boolean bold = boldText(tv);
+            String fk = inTabs(tv) ? "c_tab_text" : fgKey(tv.getTextColors().getDefaultColor(), bold);
             if (fk != null) Fonts.apply(tv, fk);
             else Fonts.refresh(tv);
         }
