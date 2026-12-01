@@ -38,6 +38,7 @@ final class Themes {
             if ("c_scroll".equals(key)) return color("c_red_bar");  // starije teme: klizač = boja crvenih linija
             if ("c_set_bg".equals(key)) return color("c_bg");        // starije teme: podesavanja su u bojama kalendara
             if ("c_set_text".equals(key)) return color("c_text");
+            if ("c_bold".equals(key)) return color("c_text");
             if ("c_switch".equals(key)) return color("c_accent");
             if ("c_web_body".equals(key)) return color("c_web_text");   // starije teme: tekst stranica = boja liste knjiga i molitvi
             if ("c_web_mark".equals(key)) {
@@ -88,7 +89,7 @@ final class Themes {
             "c_cal_title_text", "c_holiday", "c_sub_text", "c_menu_text",
             "c_menu_divider", "c_cal_title_line", "c_sub_text1", "c_btn_bg", "c_btn_text", "c_btn_border",
             "c_arrows", "c_cal_icon", "c_toolbar", "c_arrow_pressed", "c_toolbar_text", "c_day_date", "c_day_name", "c_meat", "c_fast",
-            "c_web_body", "c_set_bg", "c_set_text", "c_switch" };
+            "c_web_body", "c_set_bg", "c_set_text", "c_switch", "c_bold" };
 
     /**
      * Starije teme (sacuvane prije ovih boja) dobijaju zasebne vrijednosti: jednom se uzmu iz boja uklopljenih u
@@ -107,7 +108,7 @@ final class Themes {
             if (!"c_toolbar".equals(k) && !"c_arrow_pressed".equals(k) && !"c_day_date".equals(k)
                     && !"c_day_name".equals(k) && !"c_meat".equals(k) && !"c_fast".equals(k)
                     && !"c_web_body".equals(k) && !"c_set_bg".equals(k) && !"c_set_text".equals(k)
-                    && !"c_switch".equals(k)) {
+                    && !"c_switch".equals(k) && !"c_bold".equals(k)) {
                 t.colors.put(k, Colors.def(k));
             }
         }
@@ -122,6 +123,8 @@ final class Themes {
         t.colors.put("c_row", "fbf7ea");
         t.colors.put("c_holiday", "cc0000");
         t.colors.put("c_row_border", "33b5e5");
+        t.colors.put("c_set_bg", "faf5e9");
+        t.colors.put("c_set_text", "000000");
         return t;
     }
 
@@ -139,6 +142,7 @@ final class Themes {
         dark.colors.put("c_row", "161c21");
         dark.colors.put("c_row_border", "484def");
         dark.colors.put("c_text", "e3e6e8");
+        dark.colors.put("c_bold", "f4bc67");
         dark.colors.put("c_title", "efaf8a");
         dark.colors.put("c_holiday", "f37779");
         dark.colors.put("c_sub_text", "d5dbdd");

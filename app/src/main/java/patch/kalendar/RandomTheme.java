@@ -139,6 +139,10 @@ final class RandomTheme {
         if (minContrast(text, sunBg, calTitleBg) < MIN_TEXT_BAR) {
             text = fit(h0, ts, rgbToHsl(text)[2], dir, MIN_TEXT_BAR, sunBg, calTitleBg);
         }
+        // masna (podebljana) slova: izražajnija boja (toplija/zivlja nijansa i veca zasicenost) u odnosu na obican tekst
+        float bldH = h0 + 25f + r.nextFloat() * 30f;
+        float bldS = light ? 0.65f + r.nextFloat() * 0.25f : 0.55f + r.nextFloat() * 0.30f;
+        int boldText = fit(bldH, bldS, light ? 0.22f : 0.82f, dir, MIN_TEXT, surfaces);
         int webText = fit(h0, ts, light ? 0.17f : 0.84f, dir, MIN_WEB_TEXT, webBg, surface);
         int head2 = fit(h0, ts, light ? 0.10f : 0.92f, dir, MIN_TEXT, webBg);
         int holiday;
@@ -265,6 +269,7 @@ final class RandomTheme {
         put(m, "c_row", row);
         put(m, "c_row_border", rowBorder);
         put(m, "c_text", text);
+        put(m, "c_bold", boldText);
         put(m, "c_title", title);
         put(m, "c_holiday", holiday);
         put(m, "c_sub_text", subText);

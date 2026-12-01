@@ -407,7 +407,7 @@ final class SettingsUi {
 
     /** Izabrana je tema sa bojama (true) ili "Православац" = originalne boje aplikacije (false). */
     private boolean themed() {
-        return !Themes.isOrig(selId);
+        return !Themes.isOrig(calcActiveThemeId());
     }
 
     private int bg() {
@@ -1844,7 +1844,7 @@ final class SettingsUi {
             else if (res.adjusted) toast("Боја позадине је прилагођена ради читљивости");
             else if (res.adjustedHoliday) toast("Боја празника је прилагођена ради читљивости");
         }
-        Themes.Theme cur = Themes.find(themes, selId);
+        Themes.Theme cur = Themes.find(themes, calcActiveThemeId());
         int gender = base == null ? NameGen.MASC : (holidayColor == null ? NameGen.FEM : NameGen.NEUT);
         java.util.Set<String> taken = new java.util.HashSet<String>();
         for (Themes.Theme x : themes) {
@@ -1860,6 +1860,8 @@ final class SettingsUi {
         if (at >= 0) {
             clearUndo(themes.get(at));
             themes.set(at, n);
+            if (cur.id.equals(selLightId)) selLightId = n.id;
+            if (cur.id.equals(selDarkId)) selDarkId = n.id;
         } else {
             themes.add(n);
         }
@@ -1874,7 +1876,7 @@ final class SettingsUi {
      * srednji = iz boje pozadine i boje praznika (obje se uzimaju iz same teme).
      */
     private void regenerateRandomTheme() {
-        Themes.Theme cur = Themes.find(themes, selId);
+        Themes.Theme cur = Themes.find(themes, calcActiveThemeId());
         int gender = NameGen.parse(cur.name);
         if (gender < 0) {
             toast("Изабрана тема није насумична (или је преименована)");
